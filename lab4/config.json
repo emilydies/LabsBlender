@@ -1,0 +1,11 @@
+{
+  "input": {"file_name": "../lab3/depth_sample.dat", "header": "auto"},
+  "output": {"file_name": "surface.obj", "format": "obj", "canvas_name": "comparison.html"},
+  "reflection_model": {
+    "name": "lambert", "ambient": 0.13, "kd": 0.67, "ks": 0.68,
+    "exponent": 50, "roughness": 0.22, "f0": 0.35
+  },
+  "light": {"direction": [-0.46, 0.20, 0.86], "intensity": 1.0},
+  "camera": {"direction": [0.60, -0.83, 1.27]},
+  "canvas": {"width": 640, "height": 440}
+}

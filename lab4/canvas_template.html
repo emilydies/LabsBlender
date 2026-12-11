@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<title>ЛР № 4 · Формирование изображения поверхности</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#101920;color:#e9f2f4;font:16px system-ui}
+main{width:min(1120px,96vw);margin:26px auto}h1{font-size:27px;margin:0 0 16px}
+nav{display:flex;gap:8px;margin-bottom:12px}button{font:inherit;background:#253643;color:#e9f2f4;border:1px solid #536775;border-radius:5px;padding:8px 13px;cursor:pointer}
+button[aria-pressed=true]{background:#76d5cd;color:#12242b;border-color:#76d5cd}
+#results{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+#results.single{grid-template-columns:minmax(0,760px)}
+figure{margin:0;border:1px solid #374b55;background:#182630}
+canvas{display:block;width:100%;height:auto}figcaption{padding:10px}
+footer{padding:10px 0;color:#a8c0c5;line-height:1.55}
+@media(max-width:700px){#results{grid-template-columns:1fr}}
+</style>
+<main>
+<h1>ЛР № 4. Формирование изображения поверхности</h1>
+<nav id="tabs"></nav>
+<div id="results"></div>
+<footer id="info"></footer>
+</main>
+<script>
+const data=/*DATA*/;
+const labels={lambert:'Ламберт',phong:'Фонг',torrance_sparrow:'Торренс–Сперроу',all:'Сравнить'};
+const keys=Object.keys(data.images);
+const tabs=document.querySelector('#tabs'), results=document.querySelector('#results');
+const requested=new URLSearchParams(location.search).get('model');
+function draw(choice) {
+ results.replaceChildren();
+ results.classList.toggle('single',choice!=='all');
+ [...tabs.children].forEach(b=>b.setAttribute('aria-pressed',b.dataset.model===choice));
+ for(const name of choice==='all'?keys:[choice]){
+  const image=document.createElement('canvas'), figure=document.createElement('figure'), title=document.createElement('figcaption');
+  image.width=data.canvas.width;image.height=data.canvas.height;
+  const bytes=Uint8ClampedArray.from(atob(data.images[name]), c=>c.charCodeAt(0));
+  image.getContext('2d').putImageData(new ImageData(bytes,image.width,image.height),0,0);
+  title.textContent=labels[name]; figure.append(image,title); results.append(figure);
+ }
+ const m=data.model,c=data.counts;
+ const info=[`${c.rows} × ${c.columns} · ${c.vertices} вершин · ${c.triangles} треугольников · ${data.canvas.width} × ${data.canvas.height} пикселей`,
+   `Свет [${data.light.direction.join(', ')}] · интенсивность ${data.light.intensity} · наблюдатель [${data.camera.direction.join(', ')}]`,
+   `ka = ${m.ambient} · kd = ${m.kd} · ks = ${m.ks} · p = ${m.exponent} · m = ${m.roughness} · F₀ = ${m.f0}`];
+ document.querySelector('#info').replaceChildren(...info.map(text=>{const line=document.createElement('div');line.textContent=text;return line;}));
+}
+for(const choice of keys.length>1?[...keys,'all']:keys){
+ const b=document.createElement('button');b.textContent=labels[choice];b.dataset.model=choice;b.onclick=()=>draw(choice);tabs.append(b);
+}
+draw(keys.includes(requested)||requested==='all'&&keys.length>1?requested:data.model.name);
+</script>
+</html>
