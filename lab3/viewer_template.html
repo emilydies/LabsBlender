@@ -60,7 +60,7 @@ if (program) {
   void main() {
    float c=cos(angle.x), s=sin(angle.x), ct=cos(angle.y), st=sin(angle.y);
    vec2 xy=mat2(c,s,-s,c)*p.xy;
-   gl_Position=vec4(xy.x*1.14,(ct*xy.y+st*p.z)*2.12,-st*xy.y+ct*p.z,1.);
+   gl_Position=vec4(xy.x*.94,(ct*xy.y+st*p.z)*1.6,st*xy.y-ct*p.z,1.);
    normal=n; height=p.z;
   }`));
  gl.attachShader(program, shader(gl.FRAGMENT_SHADER, `
@@ -113,7 +113,9 @@ function canvasRender([triangles, edges]) {
  gl.enable(gl.POLYGON_OFFSET_FILL);
  gl.polygonOffset(1,1);
  gl.uniform2f(gl.getUniformLocation(program,'angle'),yaw,tilt);
- for(const [buffer,count,kind] of [...[ [...triangles, gl.TRIANGLES] ],...(showWire?[[...edges,gl.LINES]]:[])]) {
+ const passes = [[...triangles, gl.TRIANGLES]];
+ if (showWire) passes.push([...edges, gl.LINES]);
+ for(const [buffer,count,kind] of passes) {
   gl.bindBuffer(gl.ARRAY_BUFFER,buffer);
   for(const [name,offset] of [['p',0],['n',12]]) {
    const a=gl.getAttribLocation(program,name);
