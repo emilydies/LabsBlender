@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<title>ЛР № 3 · Конвертация карты глубины</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#101920;color:#e9f2f4;font:16px system-ui}
+main{width:min(1120px,96vw);margin:26px auto}h1{font-size:27px;margin:0 0 16px}
+nav{display:flex;gap:8px;margin-bottom:12px}button{font:inherit;background:#253643;color:#e9f2f4;border:1px solid #536775;border-radius:5px;padding:8px 13px;cursor:pointer}
+button[aria-pressed=true]{background:#76d5cd;color:#12242b;border-color:#76d5cd}
+canvas{display:block;width:100%;height:auto;background:#182630;border:1px solid #374b55}
+#map{image-rendering:pixelated;max-width:740px;margin:auto} [hidden]{display:none}
+footer{padding:10px 0;color:#a8c0c5}#wire{margin-left:auto}
+</style>
+<main>
+<h1>ЛР № 3. Конвертация карты глубины</h1>
+<nav>
+<button data-mode="map">1. Карта глубины</button>
+<button data-mode="mesh">2. Оболочка OpenGL</button>
+<button data-mode="stl">3. Импорт STL</button>
+<button id="wire" aria-pressed="false">Рёбра сетки</button>
+</nav>
+<canvas id="surface" width="1120" height="580"></canvas>
+<canvas id="map"></canvas>
+<footer id="info"></footer>
+</main>
+<script>
+const data = /*DATA*/;
+const surface = document.querySelector('#surface');
+const map = document.querySelector('#map');
+const info = document.querySelector('#info');
+const wire = document.querySelector('#wire');
+const gl = surface.getContext('webgl', {antialias:true});
+let mode = 'map', yaw = -.48, tilt = .68, showWire = false, pointer = null;
+const samples = data.depth.filter(z => z !== 0);
+const mn = samples.reduce((a,b) => Math.min(a,b), Infinity);
+const mx = samples.reduce((a,b) => Math.max(a,b), -Infinity);
+map.width = data.width;
+map.height = data.height;
+const ctx = map.getContext('2d');
+const pixels = ctx.createImageData(data.width, data.height);
+data.depth.forEach((value,i) => {
+ const t = (value-mn)/Math.max(mx-mn, 1e-10);
+ pixels.data.set(value ? [32+213*t,105+139*t,127+53*t,255] : [15,25,32,255], i*4);
+});
+ctx.putImageData(pixels,0,0);
+
+function shader(type, source) {
+ const result = gl.createShader(type);
+ gl.shaderSource(result, source);
+ gl.compileShader(result);
+ if(!gl.getShaderParameter(result,gl.COMPILE_STATUS)) throw Error(gl.getShaderInfoLog(result));
+ return result;
+}
+const program = gl && gl.createProgram();
+if (program) {
+ gl.attachShader(program, shader(gl.VERTEX_SHADER, `
+  attribute vec3 p; attribute vec3 n;
+  uniform vec2 angle;
+  varying vec3 normal; varying float height;
+  void main() {
+   float c=cos(angle.x), s=sin(angle.x), ct=cos(angle.y), st=sin(angle.y);
+   vec2 xy=mat2(c,s,-s,c)*p.xy;
+   gl_Position=vec4(xy.x*1.14,(ct*xy.y+st*p.z)*2.12,-st*xy.y+ct*p.z,1.);
+   normal=n; height=p.z;
+  }`));
+ gl.attachShader(program, shader(gl.FRAGMENT_SHADER, `
+  precision mediump float;
+  varying vec3 normal; varying float height;
+  uniform float lines;
+  void main() {
+   vec3 tint=mix(vec3(.12,.48,.56),vec3(.67,.89,.64),clamp(height*3.1+.2,0.,1.));
+   float diffuse=max(dot(normalize(normal),normalize(vec3(-.6,.4,1.))),0.);
+   gl_FragColor=vec4(mix(tint*(.42+.58*diffuse),vec3(.14,.28,.32),lines),1.);
+  }`));
+ gl.linkProgram(program);
+ if(!gl.getProgramParameter(program,gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(program));
+ gl.useProgram(program);
+}
+function buffers(mesh) {
+ const lo=[Infinity,Infinity,Infinity], hi=[-Infinity,-Infinity,-Infinity];
+ for(const p of mesh.v) for(let i=0;i<3;i++){lo[i]=Math.min(lo[i],p[i]);hi[i]=Math.max(hi[i],p[i]);}
+ const scale=Math.max(...hi.map((x,i)=>x-lo[i]));
+ const points=mesh.v.map(p=>p.map((x,i)=>(x-(hi[i]+lo[i])*.5)/scale*1.55));
+ const tris=[], edges=[];
+ for (const [a,b,c] of mesh.f) {
+  for(const i of [a,b,c]) tris.push(...points[i],...mesh.n[i]);
+  for(const i of [a,b,b,c,c,a]) edges.push(...points[i],...mesh.n[i]);
+ }
+ return [tris,edges].map(values=>{
+  const id=gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER,id);
+  gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(values),gl.STATIC_DRAW);
+  return [id,values.length/6];
+ });
+}
+const geometry = gl && data.meshes.map(buffers);
+function draw() {
+ document.querySelectorAll('[data-mode]').forEach(x=>x.setAttribute('aria-pressed',x.dataset.mode===mode));
+ surface.hidden = mode==='map'; map.hidden = mode!=='map'; wire.disabled = mode==='map';
+ if (mode==='map') {
+  info.textContent = `${data.height} строк × ${data.width} столбцов · ${samples.length} ненулевых точек · глубина ${mn.toFixed(2)}–${mx.toFixed(2)} · тёмный фон = 0`;
+  return;
+ }
+ if (!gl) { info.textContent='Для просмотра оболочки нужен WebGL.'; return; }
+ const index=mode==='mesh'?0:1, mesh=data.meshes[index];
+ canvasRender(geometry[index]);
+ info.textContent = `${mode==='mesh'?'Триангуляция карты':'Повторное чтение ASCII STL'} · ${mesh.v.length} вершин · ${mesh.f.length} треугольников · перетащите для вращения`;
+}
+function canvasRender([triangles, edges]) {
+ gl.viewport(0,0,surface.width,surface.height);
+ gl.clearColor(.085,.14,.18,1);
+ gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+ gl.enable(gl.DEPTH_TEST);
+ gl.enable(gl.POLYGON_OFFSET_FILL);
+ gl.polygonOffset(1,1);
+ gl.uniform2f(gl.getUniformLocation(program,'angle'),yaw,tilt);
+ for(const [buffer,count,kind] of [...[ [...triangles, gl.TRIANGLES] ],...(showWire?[[...edges,gl.LINES]]:[])]) {
+  gl.bindBuffer(gl.ARRAY_BUFFER,buffer);
+  for(const [name,offset] of [['p',0],['n',12]]) {
+   const a=gl.getAttribLocation(program,name);
+   gl.enableVertexAttribArray(a); gl.vertexAttribPointer(a,3,gl.FLOAT,false,24,offset);
+  }
+  gl.uniform1f(gl.getUniformLocation(program,'lines'),kind===gl.LINES?1:0);
+  gl.drawArrays(kind,0,count);
+ }
+}
+for(const button of document.querySelectorAll('[data-mode]')) button.onclick=()=>{mode=button.dataset.mode;draw();};
+wire.onclick=()=>{showWire=!showWire;wire.setAttribute('aria-pressed',showWire);draw();};
+surface.onpointerdown=e=>{pointer=[e.clientX,e.clientY];surface.setPointerCapture(e.pointerId);};
+surface.onpointerup=surface.onpointercancel=()=>{pointer=null;};
+surface.onpointermove=e=>{if(pointer){yaw+=(e.clientX-pointer[0])*.009;tilt=Math.min(1.55,Math.max(-1.55,tilt+(e.clientY-pointer[1])*.009));pointer=[e.clientX,e.clientY];draw();}};
+const params=new URLSearchParams(location.search);
+if(['map','mesh','stl'].includes(params.get('view'))) mode=params.get('view');
+if(params.get('wire')==='1') {showWire=true;wire.setAttribute('aria-pressed','true');}
+draw();
+</script>
+</html>
