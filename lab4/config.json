@@ -1,5 +1,5 @@
 {
-  "input": {"file_name": "../lab3/depth_sample.dat", "header": "auto"},
+  "input": {"file_name": "../lab3/DepthMap_6.dat", "header": "auto"},
   "output": {"file_name": "surface.obj", "format": "obj", "canvas_name": "comparison.html"},
   "reflection_model": {
     "name": "lambert", "ambient": 0.13, "kd": 0.67, "ks": 0.68,
